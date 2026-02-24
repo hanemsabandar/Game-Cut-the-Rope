@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>✂️ CUT THE ROPE · Om Nom mini</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            background: linear-gradient(145deg, #2b6c4e 0%, #1e8a6b 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+            padding: 12px;
+            touch-action: manipulation;
+        }
+        .game-wrapper {
+            background: #43a881;
+            padding: 20px 20px 30px;
+            border-radius: 60px 60px 40px 40px;
+            box-shadow: 0 20px 30px #0d493a, inset 3px 3px 15px #8fe6c4, inset -5px -5px 12px #1e6d54;
+            border: 4px solid #5bcba4;
+        }
+        .canvas-container {
+            display: flex;
+            justify-content: center;
+            border-radius: 30px;
+            overflow: hidden;
+            box-shadow: 0 10px 0 #166e54;
+            background: #afe0cf;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            max-width: 500px;
+            height: auto;
+            background: #d3f3e4;
+            cursor: crosshair;
+            touch-action: none;
+        }
+        .stats-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #319f7c;
+            border-radius: 50px;
+            padding: 12px 20px;
+            margin: 16px 0 12px;
+            box-shadow: inset 0 0 0 3px #6ed6b4, 0 6px 0 #12674d;
+            color: #fef8d6;
+        }
+        .stars-box {
+            background: #fad871;
+            border-radius: 40px;
+            padding: 8px 25px;
+            font-size: 2rem;
+            font-weight: 800;
+            color: #b45f1a;
+            box-shadow: inset 0 -3px 0 #bb9f4b;
+        }
+        .level-box {
+            background: #1d5e4a;
+            border-radius: 40px;
+            padding: 8px 25px;
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: #ffe49e;
+        }
+        .controls {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            margin: 15px 0 5px;
+            flex-wrap: wrap;
+        }
+        .ctrl-btn {
+            background: #fac56a;
+            border: none;
+            padding: 16px 30px;
+            font-size: 1.8rem;
+            font-weight: 800;
+            border-radius: 50px 12px 50px 12px;
+            color: #1e6645;
+            box-shadow: 0 7px 0 #9e763b, 0 8px 16px black;
+            cursor: pointer;
+            border: 3px solid #ffe49e;
+            transition: 0.07s;
+            min-width: 130px;
+        }
+        .ctrl-btn:active {
+            transform: translateY(5px);
+            box-shadow: 0 2px 0 #7a592b, 0 6px 12px black;
+        }
+        .reset-btn {
+            background: #b3e0d0;
+            box-shadow: 0 7px 0 #5f9b86;
+            color: #03543f;
+            border-color: #cef0e2;
+        }
+        .message {
+            background: #1b765b;
+            border-radius: 40px;
+            padding: 12px 24px;
+            color: #fcf0b5;
+            font-size: 1.3rem;
+            text-align: center;
+            margin-top: 15px;
+            box-shadow: inset 0 0 0 3px #6acdb2;
+        }
+    </style>
+</head>
+<body>
+<div class="game-wrapper">
+    <div class="canvas-container">
+        <canvas id="gameCanvas" width="500" height="600"></canvas>
+    </div>
+
+    <div class="stats-bar">
+        <div class="stars-box" id="starsDisplay">⭐ 0/3</div>
+        <div class="level-box" id="levelDisplay">LEVEL 1</div>
+    </div>
+
+    <div class="controls">
+        <button class="ctrl-btn" id="cutBtn">✂️ GUNTING</button>
+        <button class="ctrl-btn reset-btn" id="resetBtn">🔄 ULANG</button>
+    </div>
+
+    <div class="message" id="messageDisplay">
+        ✂️ Klik "GUNTING" lalu potong tali
+    </div>
+</div>
+
+<script>
+    (function() {
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // ========== KONSTANTA ==========
+        const GRAVITY = 0.5;
+        const ROPE_ATTACH_POINT = { x: 250, y: 80 }; // titik atas tali
+        const CANDY_RADIUS = 20;
+        const NOM_RADIUS = 35;
+        const NOM_POS = { x: 400, y: 500 }; // posisi Om Nom (mulut)
+
+        // Level variables
+        let stars = 0; // bintang terkumpul (0-3)
+        let level = 1;
+        
+        // State tali dan permen
+        let rope = {
+            attached: true,
+            length: 220,
+            angle: 0.2, // sudut awal
+            angularVelocity: 0,
+            pivot: { x: ROPE_ATTACH_POINT.x, y: ROPE_ATTACH_POINT.y }
+        };
+
+        // Posisi permen (di ujung tali)
+        let candy = {
+            x: ROPE_ATTACH_POINT.x + rope.length * Math.sin(rope.angle),
+            y: ROPE_ATTACH_POINT.y + rope.length * Math.cos(rope.angle),
+            vx: 0,
+            vy: 0,
+            radius: CANDY_RADIUS,
+            collected: false
+        };
+
+        // Tali sudah dipotong?
+        let ropeCut = false;
+
+        // Bintang (3 buah di level)
+        let starsPos = [
+            { x: 150, y: 250, collected: false },
+            { x: 300, y: 180, collected: false },
+            { x: 200, y: 400, collected: false }
+        ];
+
+        // Apakah permen sudah dimakan Om Nom?
+        let candyEaten = false;
+
+        // Game state
+        let gameActive = true;
+        let gameWon = false;
+
+        // UI elements
+        const starsDisplay = document.getElementById('starsDisplay');
+        const levelDisplay = document.getElementById('levelDisplay');
+        const messageDisplay = document.getElementById('messageDisplay');
+        const cutBtn = document.getElementById('cutBtn');
+        const resetBtn = document.getElementById('resetBtn');
+
+        // ========== FUNGSI UPDATE FISIKA ==========
+        function update() {
+            if (!gameActive || candyEaten) return;
+
+            if (!ropeCut && rope.attached) {
+                // Bandul sederhana
+                const g = 0.2; // gravitasi pendulum
+                const damping = 0.995;
+                rope.angularVelocity += -g * Math.sin(rope.angle) / rope.length;
+                rope.angularVelocity *= damping;
+                rope.angle += rope.angularVelocity;
+
+                // update posisi permen berdasarkan tali
+                candy.x = rope.pivot.x + rope.length * Math.sin(rope.angle);
+                candy.y = rope.pivot.y + rope.length * Math.cos(rope.angle);
+            } else if (ropeCut) {
+                // Permen jatuh bebas
+                candy.vy += GRAVITY;
+                candy.x += candy.vx;
+                candy.y += candy.vy;
+
+                // Pantulan sederhana (batas bawah)
+                if (candy.y + candy.radius > canvas.height - 30) {
+                    candy.y = canvas.height - 30 - candy.radius;
+                    candy.vy = -candy.vy * 0.5; // pantulan
+                }
+                if (candy.x - candy.radius < 0) {
+                    candy.x = candy.radius;
+                    candy.vx = -candy.vx * 0.3;
+                }
+                if (candy.x + candy.radius > canvas.width) {
+                    candy.x = canvas.width - candy.radius;
+                    candy.vx = -candy.vx * 0.3;
+                }
+            }
+
+            // Cek tabrakan dengan bintang
+            for (let star of starsPos) {
+                if (!star.collected) {
+                    const dx = candy.x - star.x;
+                    const dy = candy.y - star.y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < candy.radius + 15) {
+                        star.collected = true;
+                        updateStarsCount();
+                    }
+                }
+            }
+
+            // Cek apakah permen masuk mulut Om Nom
+            const dxNom = candy.x - NOM_POS.x;
+            const dyNom = candy.y - NOM_POS.y;
+            const distNom = Math.sqrt(dxNom*dxNom + dyNom*dyNom);
+            if (distNom < candy.radius + NOM_RADIUS && !candyEaten) {
+                candyEaten = true;
+                gameActive = false;
+                gameWon = true;
+                
+                // Hitung bintang
+                const starCount = starsPos.filter(s => s.collected).length;
+                if (starCount === 3) {
+                    messageDisplay.innerText = '🎉 SELAMAT! Level selesai dengan 3 bintang!';
+                } else {
+                    messageDisplay.innerText = `✅ Permen dimakan! Bintang: ${starCount}/3`;
+                }
+            }
+
+            // Cek permen jatuh keluar (opsional)
+            if (candy.y > canvas.height + 100) {
+                gameActive = false;
+                gameWon = false;
+                messageDisplay.innerText = '😵 Permen jatuh... coba lagi';
+            }
+        }
+
+        // ========== RENDER ==========
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Gambar latar rel kereta (subway vibe)
+            ctx.fillStyle = '#aad9cc';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Gambar rel
+            ctx.strokeStyle = '#7a5c3a';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height-40);
+            ctx.lineTo(canvas.width, canvas.height-40);
+            ctx.stroke();
+            for (let i=0; i<10; i++) {
+                ctx.fillStyle = '#b68b5a';
+                ctx.fillRect(i*60, canvas.height-50, 30, 10);
+            }
+
+            // Gambar Om Nom (monster hijau)
+            ctx.fillStyle = '#6ac46a';
+            ctx.shadowColor = '#2d7a2d';
+            ctx.shadowBlur = 15;
+            ctx.beginPath();
+            ctx.arc(NOM_POS.x, NOM_POS.y, NOM_RADIUS, 0, 2*Math.PI);
+            ctx.fill();
+            // mata
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(NOM_POS.x-12, NOM_POS.y-10, 8, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(NOM_POS.x+12, NOM_POS.y-10, 8, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.fillStyle = '#1e3a1e';
+            ctx.beginPath();
+            ctx.arc(NOM_POS.x-15, NOM_POS.y-13, 3, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(NOM_POS.x+9, NOM_POS.y-13, 3, 0, 2*Math.PI);
+            ctx.fill();
+            // mulut
+            ctx.fillStyle = '#a5664b';
+            ctx.beginPath();
+            ctx.ellipse(NOM_POS.x, NOM_POS.y+12, 15, 8, 0, 0, 2*Math.PI);
+            ctx.fill();
+
+            // Gambar tali (jika belum dipotong)
+            if (!ropeCut && rope.attached) {
+                ctx.strokeStyle = '#8b5a2b';
+                ctx.lineWidth = 4;
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.moveTo(rope.pivot.x, rope.pivot.y);
+                ctx.lineTo(candy.x, candy.y);
+                ctx.stroke();
+            }
+
+            // Gambar titik gantung
+            ctx.fillStyle = '#b76e2e';
+            ctx.beginPath();
+            ctx.arc(rope.pivot.x, rope.pivot.y, 10, 0, 2*Math.PI);
+            ctx.fill();
+
+            // Gambar permen (lollipop)
+            ctx.shadowBlur = 20;
+            ctx.fillStyle = '#f25f5f';
+            ctx.beginPath();
+            ctx.arc(candy.x, candy.y, candy.radius, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.fillStyle = '#f2c35f';
+            ctx.beginPath();
+            ctx.arc(candy.x-4, candy.y-4, 6, 0, 2*Math.PI);
+            ctx.fill();
+
+            // Gambar bintang
+            ctx.shadowBlur = 15;
+            for (let star of starsPos) {
+                if (!star.collected) {
+                    ctx.fillStyle = '#ffd966';
+                    ctx.shadowColor = '#d4a11e';
+                    ctx.beginPath();
+                    drawStar(ctx, star.x, star.y, 5, 12, 6);
+                    ctx.fill();
+                } else {
+                    // bintang redup
+                    ctx.fillStyle = '#a5a5a5';
+                    ctx.shadowBlur = 5;
+                    ctx.beginPath();
+                    drawStar(ctx, star.x, star.y, 5, 12, 6);
+                    ctx.fill();
+                }
+            }
+
+            ctx.shadowBlur = 0;
+            ctx.shadowColor = 'transparent';
+        }
+
+        // Fungsi menggambar bintang
+        function drawStar(ctx, cx, cy, spikes, outerR, innerR) {
+            let rot = Math.PI / 2 * 3;
+            let step = Math.PI / spikes;
+            ctx.beginPath();
+            for (let i = 0; i < spikes; i++) {
+                let x = cx + Math.cos(rot) * outerR;
+                let y = cy + Math.sin(rot) * outerR;
+                ctx.lineTo(x, y);
+                rot += step;
+
+                x = cx + Math.cos(rot) * innerR;
+                y = cy + Math.sin(rot) * innerR;
+                ctx.lineTo(x, y);
+                rot += step;
+            }
+            ctx.closePath();
+        }
+
+        // Update tampilan bintang
+        function updateStarsCount() {
+            const collected = starsPos.filter(s => s.collected).length;
+            starsDisplay.innerText = `⭐ ${collected}/3`;
+        }
+
+        // ========== GAME LOOP ==========
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ========== CUT ROPE ==========
+        function cutRope() {
+            if (!gameActive || candyEaten) return;
+            if (!ropeCut && rope.attached) {
+                ropeCut = true;
+                rope.attached = false;
+                // Beri kecepatan awal berdasarkan gerakan pendulum
+                candy.vx = 3 * Math.sin(rope.angle) * 2;
+                candy.vy = 3 * Math.cos(rope.angle) * 1.5;
+                messageDisplay.innerText = '✂️ Tali terpotong! arahkan permen ke Om Nom';
+            }
+        }
+
+        // ========== RESET LEVEL ==========
+        function resetLevel() {
+            // Reset tali
+            rope = {
+                attached: true,
+                length: 220,
+                angle: 0.2,
+                angularVelocity: 0,
+                pivot: { x: ROPE_ATTACH_POINT.x, y: ROPE_ATTACH_POINT.y }
+            };
+            candy = {
+                x: rope.pivot.x + rope.length * Math.sin(rope.angle),
+                y: rope.pivot.y + rope.length * Math.cos(rope.angle),
+                vx: 0,
+                vy: 0,
+                radius: CANDY_RADIUS,
+                collected: false
+            };
+            ropeCut = false;
+            candyEaten = false;
+            gameActive = true;
+            gameWon = false;
+
+            // Reset bintang
+            starsPos = [
+                { x: 150, y: 250, collected: false },
+                { x: 300, y: 180, collected: false },
+                { x: 200, y: 400, collected: false }
+            ];
+
+            updateStarsCount();
+            messageDisplay.innerText = '✂️ Klik "GUNTING" lalu potong tali';
+        }
+
+        // ========== EVENT LISTENERS ==========
+        cutBtn.addEventListener('click', cutRope);
+        resetBtn.addEventListener('click', resetLevel);
+
+        // Keyboard: spasi untuk potong
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                cutRope();
+            }
+        });
+
+        // ========== INIT ==========
+        resetLevel(); // set awal
+        gameLoop();
+        updateStarsCount();
+        levelDisplay.innerText = 'LEVEL 1';
+    })();
+</script>
+</body>
+</html>
